@@ -10,15 +10,15 @@ enum SelectionReader {
         case never
         /// Chỉ dùng ⌘C khi app không hỗ trợ AX (Electron, một số app Java...).
         case whenUnsupported
-        /// Luôn thử ⌘C nếu AX không trả về text (dùng cho phím tắt — người dùng chủ động).
-        case always
     }
 
     struct Selection {
-        let text: String
+        let content: RichText
         /// Vùng chọn nằm trong ô sửa được (text field...) → có thể "Viết lại" và dán đè.
         /// Đọc bằng ⌘C thì không biết được nên luôn là false.
         let editable: Bool
+        /// Đọc bằng ⌘C nên `content` đã có định dạng (AX chỉ trả về text thuần).
+        var viaCopy = false
     }
 
     private enum AXResult {
@@ -33,12 +33,26 @@ enum SelectionReader {
         let result = readViaAccessibility()
         switch (result, fallback) {
         case (.text(let text, let editable), _):
-            completion(Selection(text: text, editable: editable))
-        case (.unsupported, .whenUnsupported), (_, .always):
+            completion(Selection(content: RichText(text: text), editable: editable))
+        case (.unsupported, .whenUnsupported):
             readViaCopy(completion: completion)
         default:
             completion(nil)
         }
+    }
+
+    /// Đọc kèm định dạng bằng ⌘C, chỉ gọi khi người dùng chủ động bấm nút / phím tắt.
+    /// `known` là kết quả đã đọc trước đó, dùng khi app không copy được.
+    static func readFormatted(known: Selection? = nil, completion: @escaping (Selection?) -> Void) {
+        if let known, known.viaCopy {
+            completion(known)
+            return
+        }
+        var fallback = known
+        if fallback == nil, case .text(let text, let editable) = readViaAccessibility() {
+            fallback = Selection(content: RichText(text: text), editable: editable)
+        }
+        readViaCopy { completion($0 ?? fallback) }
     }
 
     private static func readViaAccessibility() -> AXResult {
@@ -81,18 +95,29 @@ enum SelectionReader {
 
         KeyPoster.press(key: CGKeyCode(kVK_ANSI_C), flags: .maskCommand)
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            guard pasteboard.changeCount != before else {
+        waitForCopy(pasteboard, after: before, attemptsLeft: 20) { copied in
+            guard copied else {
                 completion(nil)
                 return
             }
-            let text = pasteboard.string(forType: .string)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let content = RichText(pasteboard: pasteboard)
             snapshot.restore(to: pasteboard)
-            if let text, !text.isEmpty {
-                completion(Selection(text: text, editable: false))
+            completion(content.map { Selection(content: $0, editable: false, viaCopy: true) })
+        }
+    }
+
+    /// Chờ app đích ghi clipboard, tối đa ~0.4s.
+    private static func waitForCopy(
+        _ pasteboard: NSPasteboard, after changeCount: Int, attemptsLeft: Int, completion: @escaping (Bool) -> Void
+    ) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+            if pasteboard.changeCount != changeCount {
+                // changeCount tăng ngay khi app xoá clipboard, trước khi ghi xong dữ liệu.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { completion(true) }
+            } else if attemptsLeft > 1 {
+                waitForCopy(pasteboard, after: changeCount, attemptsLeft: attemptsLeft - 1, completion: completion)
             } else {
-                completion(nil)
+                completion(false)
             }
         }
     }

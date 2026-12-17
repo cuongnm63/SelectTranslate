@@ -239,7 +239,7 @@ struct SettingsView: View {
                                 .foregroundStyle(Color.accentColor)
                         }
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(item.source).lineLimit(1).font(.caption).foregroundStyle(.secondary)
+                            Text(item.richSource.plain).lineLimit(1).font(.caption).foregroundStyle(.secondary)
                             Text(item.preview).lineLimit(1).font(.callout)
                         }
                     }

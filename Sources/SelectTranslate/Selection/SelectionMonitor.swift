@@ -60,7 +60,7 @@ final class SelectionMonitor {
         let item = DispatchWorkItem { [weak self] in
             SelectionReader.read(fallback: policy) { selection in
                 guard let self, gen == self.generation,
-                      let selection, selection.text.count >= settings.minChars else { return }
+                      let selection, selection.content.text.count >= settings.minChars else { return }
                 self.onSelection?(selection, upPoint)
             }
         }

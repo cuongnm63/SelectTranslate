@@ -3,7 +3,7 @@ import Foundation
 enum Prompt {
     static let maxInputChars = 8000
 
-    static func system(target: String, suggestReplies: Bool) -> String {
+    static func system(target: String, suggestReplies: Bool, isMarkdown: Bool) -> String {
         var rules = """
         You are a translation assistant inside a macOS app. The user selected some text on screen.
         Target language: \(target).
@@ -14,19 +14,22 @@ enum Prompt {
         - If the text is already in \(target), translate it into English instead.
         """
 
+        if isMarkdown { rules += "\n" + markdownRules(outputTags: "<translation>") }
+
         if suggestReplies {
             rules += """
 
             - Then suggest exactly 3 short replies the user could send back, written in the SOURCE language \
             (the language of the selected text), with these tones in order: casual, neutral, professional.
-            - For each reply give its meaning in \(target). Write tone labels in \(target).
+            - For each reply give its meaning in \(target). Write tone labels in \(target). \
+            Replies and their meanings are plain text without Markdown.
             """
         }
 
         rules += """
 
 
-        Output ONLY the following tagged format. No markdown, no extra text:
+        Output ONLY the following tagged format, with no \(isMarkdown ? "" : "markdown and no ")extra text:
         <lang>source language name, written in \(target)</lang>
         <translation>the translation</translation>
         """
@@ -44,8 +47,9 @@ enum Prompt {
 
     /// Viết lại text người dùng đang soạn thành tiếng Anh tự nhiên. Dùng lại format `<reply>`
     /// để ResponseParser parse như gợi ý trả lời.
-    static func rewrite(meaningLanguage: String) -> String {
-        """
+    static func rewrite(meaningLanguage: String, isMarkdown: Bool) -> String {
+        let formatRules = isMarkdown ? "\n" + markdownRules(outputTags: "<text> and <meaning>") : ""
+        return """
         You are a writing assistant inside a macOS app. The user selected text they are writing \
         in a text field and wants it rewritten in better English.
 
@@ -56,13 +60,24 @@ enum Prompt {
         - Keep code, names, URLs, numbers, emoji and technical terms unchanged. Keep line breaks and list structure.
         - Write exactly 3 versions in this order: same tone as the original (the best main version), \
         more casual and friendly, more formal and professional.
-        - For each version give its meaning in \(meaningLanguage). Write tone labels in \(meaningLanguage).
+        - For each version give its meaning in \(meaningLanguage): a full translation of that version, not a \
+        summary or description of it. Write tone labels in \(meaningLanguage).\(formatRules)
 
-        Output ONLY the following tagged format. No markdown, no extra text:
+        Output ONLY the following tagged format, with no \(isMarkdown ? "" : "markdown and no ")extra text:
         <lang>source language name, written in \(meaningLanguage)</lang>
         <reply><tone>tone label</tone><text>rewritten English text</text><meaning>meaning in \(meaningLanguage)</meaning></reply>
         <reply>...</reply>
         <reply>...</reply>
+        """
+    }
+
+    private static func markdownRules(outputTags: String) -> String {
+        """
+        - The text is Markdown. Keep exactly the same formatting in \(outputTags): bold, italic, strikethrough, \
+        inline code, links, headings, lists (markers, numbering, nesting), quotes and code blocks. Apply bold/italic \
+        to the words that carry the same meaning. Add no formatting that the source does not have.
+        - Keep line breaks and blank lines exactly where they are. Never change link URLs, inline code or code \
+        blocks. Keep backslash escapes, @mentions, #channels and :emoji: codes as they are.
         """
     }
 

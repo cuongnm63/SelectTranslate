@@ -105,22 +105,22 @@ private struct HistoryRow: View {
                 Spacer()
             }
 
-            Text(item.source)
+            FormattedText(item.richSource)
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
 
             if !item.translation.isEmpty {
-                CopyableBlock(text: item.translation) {
-                    Text(item.translation)
+                CopyableBlock(content: item.richTranslation) {
+                    FormattedText(item.richTranslation)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
             ForEach(item.replies) { reply in
-                ReplyRow(reply: reply)
+                ReplyRow(reply: reply, isMarkdown: item.mode == .rewrite && item.richSource.isMarkdown)
             }
         }
         .padding(12)

@@ -14,11 +14,13 @@ final class PopupController {
     private let triggerPanel = FloatingPanel(size: PopupController.triggerSize(showRewrite: false))
     private let resultPanel = FloatingPanel(size: PopupController.resultSize)
     private var triggerHost: FirstMouseHostingView<TriggerButton>!
-    private var pendingText = ""
+    private var pendingSelection: SelectionReader.Selection?
     private var pendingPoint = NSPoint.zero
     /// App chứa vùng chọn — kích hoạt lại trước khi dán bản viết lại.
     private var sourceApp: NSRunningApplication?
     private var autoHide: DispatchWorkItem?
+    /// Tăng mỗi lần mở/đóng để bỏ kết quả ⌘C về trễ.
+    private var openGeneration = 0
 
     init() {
         triggerHost = FirstMouseHostingView(rootView: makeTrigger(showRewrite: false))
@@ -27,7 +29,7 @@ final class PopupController {
             rootView: ResultView(
                 session: session,
                 onClose: { [weak self] in self?.hideAll() },
-                onReplace: { [weak self] text in self?.replaceSelection(with: text) }
+                onReplace: { [weak self] content in self?.replaceSelection(with: content) }
             )
         )
     }
@@ -37,7 +39,8 @@ final class PopupController {
     // MARK: - Public
 
     func showTrigger(selection: SelectionReader.Selection, at point: NSPoint) {
-        pendingText = selection.text
+        openGeneration += 1
+        pendingSelection = selection
         pendingPoint = point
         sourceApp = NSWorkspace.shared.frontmostApplication
         resultPanel.orderOut(nil)
@@ -48,10 +51,10 @@ final class PopupController {
         scheduleAutoHide()
     }
 
-    func showResult(text: String, mode: TranslationSession.Mode, at point: NSPoint) {
+    func showResult(content: RichText, mode: TranslationSession.Mode, at point: NSPoint) {
         cancelAutoHide()
         triggerPanel.orderOut(nil)
-        session.start(text: text, mode: mode)
+        session.start(content: content, mode: mode)
         place(resultPanel, near: point, above: false)
         resultPanel.orderFrontRegardless()
     }
@@ -59,18 +62,21 @@ final class PopupController {
     /// Dùng cho phím tắt ⌥D (dịch) / ⌥R (viết lại). Người dùng chủ động bấm nên luôn cho viết lại,
     /// kể cả khi đọc bằng ⌘C (app không hỗ trợ AX) — "Thay thế" dán bằng ⌘V nên vẫn chạy được.
     func openCurrentSelection(mode: TranslationSession.Mode) {
-        SelectionReader.read(fallback: .always) { [weak self] selection in
-            guard let self else { return }
+        openGeneration += 1
+        let generation = openGeneration
+        SelectionReader.readFormatted { [weak self] selection in
+            guard let self, generation == self.openGeneration else { return }
             guard let selection else {
                 NSSound.beep()
                 return
             }
             self.sourceApp = NSWorkspace.shared.frontmostApplication
-            self.showResult(text: selection.text, mode: mode, at: NSEvent.mouseLocation)
+            self.showResult(content: selection.content, mode: mode, at: NSEvent.mouseLocation)
         }
     }
 
     func hideAll() {
+        openGeneration += 1
         cancelAutoHide()
         triggerPanel.orderOut(nil)
         if resultPanel.isVisible {
@@ -81,7 +87,7 @@ final class PopupController {
 
     /// Dán đè bản viết lại vào vùng đang chọn: ⌘V rồi khôi phục clipboard cũ. Dùng ⌘V thay vì
     /// ghi kAXSelectedText vì Chrome/Electron hay báo thành công mà không đổi gì.
-    func replaceSelection(with text: String) {
+    func replaceSelection(with content: RichText) {
         let app = sourceApp
         hideAll()
         // Popup có thể đã thành key window (khi click vào text) → trả focus về app nguồn.
@@ -93,8 +99,7 @@ final class PopupController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             let pasteboard = NSPasteboard.general
             let snapshot = PasteboardSnapshot(pasteboard)
-            pasteboard.clearContents()
-            pasteboard.setString(text, forType: .string)
+            content.write(to: pasteboard)
             KeyPoster.press(key: CGKeyCode(kVK_ANSI_V), flags: .maskCommand)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 snapshot.restore(to: pasteboard)
@@ -113,7 +118,15 @@ final class PopupController {
     }
 
     private func openFromTrigger(mode: TranslationSession.Mode) {
-        showResult(text: pendingText, mode: mode, at: pendingPoint)
+        cancelAutoHide()
+        // Ẩn trước để ⌘C tới app nguồn chứ không phải panel này.
+        triggerPanel.orderOut(nil)
+        openGeneration += 1
+        let generation = openGeneration
+        SelectionReader.readFormatted(known: pendingSelection) { [weak self] selection in
+            guard let self, generation == self.openGeneration, let selection else { return }
+            self.showResult(content: selection.content, mode: mode, at: self.pendingPoint)
+        }
     }
 
     private func scheduleAutoHide() {

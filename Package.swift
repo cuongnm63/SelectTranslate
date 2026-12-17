@@ -7,7 +7,13 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "SelectTranslate",
-            path: "Sources/SelectTranslate"
+            path: "Sources/SelectTranslate",
+            linkerSettings: [.linkedLibrary("xml2")]
+        ),
+        .testTarget(
+            name: "SelectTranslateTests",
+            dependencies: ["SelectTranslate"],
+            path: "Tests/SelectTranslateTests"
         )
     ]
 )

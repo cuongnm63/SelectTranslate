@@ -12,10 +12,16 @@ final class HistoryStore: ObservableObject {
         let source: String
         let translation: String
         let replies: [TranslationSession.Reply]
+        /// Optional để đọc được history.json của bản cũ.
+        var isMarkdown: Bool?
+
+        var richSource: RichText { RichText(text: source, isMarkdown: isMarkdown ?? false) }
+        var richTranslation: RichText { RichText(text: translation, isMarkdown: isMarkdown ?? false) }
 
         /// Dòng xem nhanh: bản dịch, hoặc bản viết lại chính.
         var preview: String {
-            translation.isEmpty ? (replies.first?.text ?? "") : translation
+            guard translation.isEmpty else { return richTranslation.plain }
+            return RichText(text: replies.first?.text ?? "", isMarkdown: isMarkdown ?? false).plain
         }
     }
 
@@ -37,8 +43,11 @@ final class HistoryStore: ObservableObject {
         }
     }
 
-    func add(mode: TranslationSession.Mode, source: String, translation: String, replies: [TranslationSession.Reply]) {
-        items.insert(Item(mode: mode, source: source, translation: translation, replies: replies), at: 0)
+    func add(mode: TranslationSession.Mode, source: RichText, translation: String, replies: [TranslationSession.Reply]) {
+        let item = Item(
+            mode: mode, source: source.text, translation: translation, replies: replies, isMarkdown: source.isMarkdown
+        )
+        items.insert(item, at: 0)
         if items.count > Self.limit { items.removeLast(items.count - Self.limit) }
     }
 

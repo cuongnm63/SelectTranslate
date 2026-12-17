@@ -16,7 +16,7 @@ final class TranslationSession: ObservableObject {
     }
 
     @Published private(set) var mode = Mode.translate
-    @Published private(set) var sourceText = ""
+    @Published private(set) var source = RichText(text: "")
     @Published private(set) var sourceLang = ""
     @Published private(set) var translation = ""
     @Published private(set) var replies: [Reply] = []
@@ -25,10 +25,10 @@ final class TranslationSession: ObservableObject {
 
     private var task: Task<Void, Never>?
 
-    func start(text: String, mode: Mode) {
+    func start(content: RichText, mode: Mode) {
         task?.cancel()
         self.mode = mode
-        sourceText = text
+        source = content
         sourceLang = ""
         translation = ""
         replies = []
@@ -36,10 +36,12 @@ final class TranslationSession: ObservableObject {
 
         let settings = AppSettings.shared
         let system = switch mode {
-        case .translate: Prompt.system(target: settings.targetLanguage, suggestReplies: settings.suggestReplies)
-        case .rewrite: Prompt.rewrite(meaningLanguage: settings.targetLanguage)
+        case .translate: Prompt.system(
+            target: settings.targetLanguage, suggestReplies: settings.suggestReplies, isMarkdown: content.isMarkdown
+        )
+        case .rewrite: Prompt.rewrite(meaningLanguage: settings.targetLanguage, isMarkdown: content.isMarkdown)
         }
-        let user = Prompt.user(text)
+        let user = Prompt.user(content.text)
 
         let stream: AsyncThrowingStream<String, Error>
         switch settings.provider {
@@ -80,7 +82,7 @@ final class TranslationSession: ObservableObject {
                 }
                 if !self.translation.isEmpty || !self.replies.isEmpty {
                     HistoryStore.shared.add(
-                        mode: mode, source: text, translation: self.translation, replies: self.replies
+                        mode: mode, source: content, translation: self.translation, replies: self.replies
                     )
                 }
             } catch is CancellationError {

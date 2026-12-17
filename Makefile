@@ -6,10 +6,13 @@ APP      := $(APP_DIR)/$(APP_NAME).app
 export APP_DIR
 BUNDLE_ID := com.cuongnguyen.SelectTranslate
 
-.PHONY: build app run install dmg reset-ax clean
+.PHONY: build test app run install dmg reset-ax clean
 
 build:            ## Chỉ compile (kiểm tra lỗi)
 	swift build
+
+test:             ## Chạy test phần chuyển đổi định dạng
+	swift test
 
 app:              ## Build + đóng gói .app
 	./scripts/build-app.sh

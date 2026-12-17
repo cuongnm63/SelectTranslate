@@ -6,7 +6,7 @@ struct ResultView: View {
     @ObservedObject private var settings = AppSettings.shared
     var onClose: () -> Void
     /// Dán đè text vào vùng đang chọn ở app nguồn (chế độ viết lại).
-    var onReplace: (String) -> Void
+    var onReplace: (RichText) -> Void
 
     private let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
@@ -15,7 +15,7 @@ struct ResultView: View {
             header
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(session.sourceText)
+                    Text(session.source.plain)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(4)
@@ -31,8 +31,8 @@ struct ResultView: View {
                     }
 
                     if !session.translation.isEmpty {
-                        CopyableBlock(text: session.translation) {
-                            Text(session.translation)
+                        CopyableBlock(content: translation) {
+                            FormattedText(translation)
                                 .font(.body)
                                 .textSelection(.enabled)
                         }
@@ -48,7 +48,11 @@ struct ResultView: View {
                                 .padding(.top, 4)
                         }
                         ForEach(session.replies) { reply in
-                            ReplyRow(reply: reply, onReplace: isRewrite ? { onReplace(reply.text) } : nil)
+                            ReplyRow(
+                                reply: reply,
+                                isMarkdown: isRewrite && session.source.isMarkdown,
+                                onReplace: isRewrite ? onReplace : nil
+                            )
                         }
                     }
                 }
@@ -63,6 +67,10 @@ struct ResultView: View {
     }
 
     private var isRewrite: Bool { session.mode == .rewrite }
+
+    private var translation: RichText {
+        RichText(text: session.translation, isMarkdown: session.source.isMarkdown)
+    }
 
     private var title: String {
         if isRewrite { return "Viết lại bằng tiếng Anh" }
@@ -92,10 +100,12 @@ struct ResultView: View {
 
 struct ReplyRow: View {
     let reply: TranslationSession.Reply
-    var onReplace: (() -> Void)?
+    let isMarkdown: Bool
+    var onReplace: ((RichText) -> Void)?
 
     var body: some View {
-        CopyableBlock(text: reply.text, onReplace: onReplace) {
+        let content = RichText(text: reply.text, isMarkdown: isMarkdown)
+        CopyableBlock(content: content, onReplace: onReplace) {
             VStack(alignment: .leading, spacing: 4) {
                 if !reply.tone.isEmpty {
                     Text(reply.tone)
@@ -105,11 +115,11 @@ struct ReplyRow: View {
                         .background(Color.accentColor.opacity(0.15), in: Capsule())
                         .foregroundStyle(Color.accentColor)
                 }
-                Text(reply.text)
+                FormattedText(content)
                     .font(.callout)
                     .textSelection(.enabled)
                 if !reply.meaning.isEmpty {
-                    Text(reply.meaning)
+                    FormattedText(RichText(text: reply.meaning, isMarkdown: isMarkdown))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
@@ -121,24 +131,22 @@ struct ReplyRow: View {
 
 /// Khối nội dung có nút copy (và nút thay thế nếu có) ở góc phải.
 struct CopyableBlock<Content: View>: View {
-    let text: String
-    var onReplace: (() -> Void)? = nil
-    @ViewBuilder var content: () -> Content
+    let content: RichText
+    var onReplace: ((RichText) -> Void)? = nil
+    @ViewBuilder var label: () -> Content
     @ViewState private var copied = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            content()
+            label()
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let onReplace {
-                Button("Thay thế", action: onReplace)
+                Button("Thay thế") { onReplace(content) }
                     .controlSize(.small)
                     .help("Dán đè vào chỗ đang bôi đen")
             }
             Button {
-                let pasteboard = NSPasteboard.general
-                pasteboard.clearContents()
-                pasteboard.setString(text, forType: .string)
+                content.write(to: .general)
                 copied = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copied = false }
             } label: {
