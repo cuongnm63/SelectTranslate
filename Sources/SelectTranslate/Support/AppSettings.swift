@@ -1,17 +1,5 @@
 import Foundation
 
-struct ModelOption: Identifiable, Hashable {
-    let id: String
-    let label: String
-
-    static let all: [ModelOption] = [
-        ModelOption(id: "claude-haiku-4-5-20251001", label: "Haiku 4.5 — nhanh, rẻ"),
-        ModelOption(id: "claude-sonnet-5", label: "Sonnet 5 — cân bằng"),
-        ModelOption(id: "claude-opus-5-5", label: "Opus 5.5 — chất lượng cao nhất"),
-    ]
-    static let defaultID = all[0].id
-}
-
 enum Provider: String, CaseIterable, Identifiable {
     case apiKey
     case claudeCode
@@ -52,8 +40,8 @@ final class AppSettings: ObservableObject {
     @Published var isEnabled: Bool {
         didSet { defaults.set(isEnabled, forKey: "isEnabled") }
     }
-    @Published var model: String {
-        didSet { defaults.set(model, forKey: "model") }
+    @Published var model: ModelFamily {
+        didSet { defaults.set(model.rawValue, forKey: "model") }
     }
     @Published var targetLanguage: String {
         didSet { defaults.set(targetLanguage, forKey: "targetLanguage") }
@@ -78,7 +66,7 @@ final class AppSettings: ObservableObject {
         claudeConfigDir = defaults.string(forKey: "claudeConfigDir") ?? ""
         apiKey = Keychain.read(account: Self.apiKeyAccount) ?? ""
         isEnabled = defaults.object(forKey: "isEnabled") as? Bool ?? true
-        model = defaults.string(forKey: "model") ?? ModelOption.defaultID
+        model = ModelFamily(stored: defaults.string(forKey: "model") ?? "") ?? .haiku
         targetLanguage = defaults.string(forKey: "targetLanguage") ?? "Tiếng Việt"
         suggestReplies = defaults.object(forKey: "suggestReplies") as? Bool ?? true
         useCopyFallback = defaults.object(forKey: "useCopyFallback") as? Bool ?? true

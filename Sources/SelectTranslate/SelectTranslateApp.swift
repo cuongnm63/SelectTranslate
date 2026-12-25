@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
 
-        monitor.onMouseDown = { [weak self] in self?.popup.hideAll() }
+        monitor.onMouseDown = { [weak self] in self?.popup.hideTrigger() }
         monitor.onEscape = { [weak self] in self?.popup.hideAll() }
         monitor.onSelection = { [weak self] selection, point in
             self?.popup.showTrigger(selection: selection, at: point)

@@ -2,13 +2,23 @@
 # Build SelectTranslate.app từ Swift Package.
 #   CONFIG=debug|release (mặc định release)
 #   SIGN_IDENTITY="Apple Development: ..." để ký bằng cert cố định
-#   (giữ được quyền Accessibility giữa các lần build). Mặc định ký ad-hoc "-".
+#   (giữ được quyền Accessibility giữa các lần build). Mặc định dùng cert "SelectTranslate Dev"
+#   nếu có trong Keychain, không thì ký ad-hoc "-".
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP_NAME="SelectTranslate"
 CONFIG="${CONFIG:-release}"
-IDENTITY="${SIGN_IDENTITY:--}"
+DEV_IDENTITY="SelectTranslate Dev"
+IDENTITY="${SIGN_IDENTITY:-}"
+if [[ -z "${IDENTITY}" ]]; then
+  # Không dùng -v: cert tự ký không được trust nên bị lọc mất, nhưng vẫn ký được.
+  if [[ "$(security find-identity -p codesigning)" == *"\"${DEV_IDENTITY}\""* ]]; then
+    IDENTITY="${DEV_IDENTITY}"
+  else
+    IDENTITY="-"
+  fi
+fi
 # Ngoài ~/Desktop: iCloud gắn com.apple.FinderInfo lên .app → codesign từ chối (xem Makefile).
 APP_DIR="${APP_DIR:-${HOME}/Library/Caches/${APP_NAME}}"
 APP="${APP_DIR}/${APP_NAME}.app"

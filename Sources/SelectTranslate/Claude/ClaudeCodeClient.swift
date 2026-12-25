@@ -88,7 +88,7 @@ enum ClaudeCodeClient {
     }
 
     /// Stream text từ `claude -p --output-format stream-json --include-partial-messages`.
-    static func stream(executable: String, model: String, system: String, user: String) -> AsyncThrowingStream<String, Error> {
+    static func stream(executable: String, model: ModelFamily, system: String, user: String) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: executable)
@@ -97,7 +97,7 @@ enum ClaudeCodeClient {
                 "--output-format", "stream-json",
                 "--verbose",
                 "--include-partial-messages",
-                "--model", model,
+                "--model", model.rawValue,
                 "--system-prompt", system,
                 "--max-turns", "1",
             ]
@@ -134,8 +134,13 @@ enum ClaudeCodeClient {
                     guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return }
                     switch obj["type"] as? String {
                     case "stream_event":
-                        if let event = obj["event"] as? [String: Any],
-                           event["type"] as? String == "content_block_delta",
+                        guard let event = obj["event"] as? [String: Any] else { return }
+                        if event["type"] as? String == "message_start",
+                           let message = event["message"] as? [String: Any],
+                           let id = message["model"] as? String {
+                            ModelCatalog.shared.record(id, family: model, provider: .claudeCode)
+                        }
+                        if event["type"] as? String == "content_block_delta",
                            let delta = event["delta"] as? [String: Any],
                            let text = delta["text"] as? String {
                             yielded = true

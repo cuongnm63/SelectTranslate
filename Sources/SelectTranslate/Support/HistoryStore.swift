@@ -3,7 +3,7 @@ import Foundation
 /// Lịch sử dịch / viết lại, lưu JSON trong Application Support để giữ qua các lần mở app.
 final class HistoryStore: ObservableObject {
     static let shared = HistoryStore()
-    static let limit = 100
+    static let limit = 20
 
     struct Item: Identifiable, Codable, Equatable {
         var id = UUID()
@@ -37,7 +37,10 @@ final class HistoryStore: ObservableObject {
     private init() {
         guard let data = try? Data(contentsOf: Self.fileURL) else { return }
         do {
-            items = try Self.decoder.decode([Item].self, from: data)
+            let stored = try Self.decoder.decode([Item].self, from: data)
+            items = Self.recent(stored)
+            // didSet không chạy trong init nên phải tự ghi lại file đã cắt.
+            if stored.count > items.count { save() }
         } catch {
             NSLog("SelectTranslate: không đọc được lịch sử: \(error)")
         }
@@ -47,9 +50,11 @@ final class HistoryStore: ObservableObject {
         let item = Item(
             mode: mode, source: source.text, translation: translation, replies: replies, isMarkdown: source.isMarkdown
         )
-        items.insert(item, at: 0)
-        if items.count > Self.limit { items.removeLast(items.count - Self.limit) }
+        items = Self.recent([item] + items)
     }
+
+    /// `items` xếp mới nhất trước.
+    static func recent(_ items: [Item]) -> [Item] { Array(items.prefix(limit)) }
 
     func clear() { items.removeAll() }
 

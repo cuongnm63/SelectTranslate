@@ -6,6 +6,7 @@ import SwiftUI
 /// UI hiện khi bấm icon trên menu bar.
 struct SettingsView: View {
     @ObservedObject private var settings = AppSettings.shared
+    @ObservedObject private var catalog = ModelCatalog.shared
     @ObservedObject private var history = HistoryStore.shared
 
     @ViewState private var keyDraft = ""
@@ -40,11 +41,14 @@ struct SettingsView: View {
 
             section("Model") {
                 Picker("", selection: $settings.model) {
-                    ForEach(ModelOption.all) { option in
-                        Text(option.label).tag(option.id)
+                    ForEach(ModelFamily.allCases) { family in
+                        Text(catalog.label(for: family, provider: settings.provider)).tag(family)
                     }
                 }
                 .labelsHidden()
+                Text("Tự dùng bản mới nhất của dòng đã chọn.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
 
             section("Dịch sang") {

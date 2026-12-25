@@ -25,7 +25,7 @@ Lần đầu mở app:
    - **API key**: dán key từ console.anthropic.com, bấm **Lưu** (lưu trong Keychain). Nhanh hơn, trả tiền theo token.
 3. Bôi đen text, nút tròn sẽ hiện cạnh con trỏ. Bấm nút để xem bản dịch và gợi ý trả lời, mỗi mục có nút copy.
 
-Phím tắt **⌥D**: dịch ngay vùng đang bôi đen, không cần bấm nút. **Esc** hoặc click ra ngoài để đóng popup.
+Phím tắt **⌥D**: dịch ngay vùng đang bôi đen, không cần bấm nút. **Esc** hoặc nút ✕ để đóng popup; kéo thanh tiêu đề để di chuyển, kéo cạnh hoặc góc dưới phải của popup để đổi kích thước.
 
 ## Chia sẻ cho người khác
 
@@ -52,7 +52,9 @@ Muốn có icon riêng: đặt file `Resources/AppIcon.icns`.
 
 ## Lưu ý khi rebuild
 
-Nếu ký ad-hoc (mặc định), mỗi lần rebuild chữ ký sẽ đổi, nên macOS coi đó là app mới. Hậu quả: mất quyền Accessibility, và Keychain có thể hỏi lại quyền truy cập. Có 2 cách xử lý:
+Tạo một lần cert tự ký tên `SelectTranslate Dev` (Keychain Access → Certificate Assistant → Create a Certificate…, loại Code Signing). `make run` và `make install` tự dùng cert này nên giữ được quyền Accessibility giữa các lần build.
+
+Nếu không có cert, app được ký ad-hoc: mỗi lần rebuild chữ ký sẽ đổi, nên macOS coi đó là app mới. Hậu quả: mất quyền Accessibility, và Keychain có thể hỏi lại quyền truy cập. Có 2 cách xử lý:
 
 ```bash
 make reset-ax && make run                                  # cấp lại quyền mỗi lần

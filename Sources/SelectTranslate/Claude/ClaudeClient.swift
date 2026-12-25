@@ -27,10 +27,25 @@ enum ClaudeClient {
         var model: String
         var system: String
         var user: String
-        var maxTokens: Int = 2048
+        /// Tính cả phần suy nghĩ của model nên phải dư nhiều so với bản dịch.
+        var maxTokens: Int = 16000
     }
 
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
+
+    /// ID các model mà key này dùng được, mới nhất trước.
+    static func modelIDs(apiKey: String) async throws -> [String] {
+        struct Page: Decodable {
+            struct Model: Decodable { let id: String }
+            let data: [Model]
+        }
+        var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/models?limit=1000")!)
+        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ClaudeError.badResponse }
+        return try JSONDecoder().decode(Page.self, from: data).data.map(\.id)
+    }
 
     /// Trả về từng đoạn text khi Claude đang sinh.
     static func stream(_ request: Request) -> AsyncThrowingStream<String, Error> {

@@ -5,6 +5,7 @@ import SwiftUI
 /// Quản lý 2 panel: nút trigger nhỏ cạnh con trỏ và popup kết quả.
 final class PopupController {
     static let resultSize = NSSize(width: 440, height: 420)
+    static let resultMinSize = NSSize(width: 320, height: 220)
     static func triggerSize(showRewrite: Bool) -> NSSize {
         NSSize(width: showRewrite ? 68 : 36, height: 36)
     }
@@ -12,10 +13,12 @@ final class PopupController {
     let session = TranslationSession()
 
     private let triggerPanel = FloatingPanel(size: PopupController.triggerSize(showRewrite: false))
-    private let resultPanel = FloatingPanel(size: PopupController.resultSize)
+    private let resultPanel = FloatingPanel(size: PopupController.resultSize, resizable: true)
     private var triggerHost: FirstMouseHostingView<TriggerButton>!
     private var pendingSelection: SelectionReader.Selection?
     private var pendingPoint = NSPoint.zero
+    /// Tách khỏi `sourceApp` vì popup kết quả cũ có thể vẫn đang mở khi nút trigger hiện.
+    private var pendingApp: NSRunningApplication?
     /// App chứa vùng chọn — kích hoạt lại trước khi dán bản viết lại.
     private var sourceApp: NSRunningApplication?
     private var autoHide: DispatchWorkItem?
@@ -25,13 +28,18 @@ final class PopupController {
     init() {
         triggerHost = FirstMouseHostingView(rootView: makeTrigger(showRewrite: false))
         triggerPanel.contentView = triggerHost
-        resultPanel.contentView = FirstMouseHostingView(
+        let resultHost = FirstMouseHostingView(
             rootView: ResultView(
                 session: session,
                 onClose: { [weak self] in self?.hideAll() },
                 onReplace: { [weak self] content in self?.replaceSelection(with: content) }
             )
         )
+        resultPanel.contentView = DraggableContainer(content: resultHost, minSize: Self.resultMinSize)
+        resultPanel.contentMinSize = Self.resultMinSize
+        resultPanel.setContentSize(Self.resultSize)
+        // Nhớ kích thước người dùng đã kéo; vị trí luôn được `place` đặt lại.
+        resultPanel.setFrameAutosaveName("ResultPanel")
     }
 
     var isVisible: Bool { triggerPanel.isVisible || resultPanel.isVisible }
@@ -42,8 +50,7 @@ final class PopupController {
         openGeneration += 1
         pendingSelection = selection
         pendingPoint = point
-        sourceApp = NSWorkspace.shared.frontmostApplication
-        resultPanel.orderOut(nil)
+        pendingApp = NSWorkspace.shared.frontmostApplication
         triggerHost.rootView = makeTrigger(showRewrite: selection.editable)
         triggerPanel.setContentSize(Self.triggerSize(showRewrite: selection.editable))
         place(triggerPanel, near: point, above: true)
@@ -75,10 +82,15 @@ final class PopupController {
         }
     }
 
-    func hideAll() {
+    /// Click ra ngoài chỉ ẩn nút trigger; popup kết quả ở lại tới khi bấm ✕ hoặc Esc.
+    func hideTrigger() {
         openGeneration += 1
         cancelAutoHide()
         triggerPanel.orderOut(nil)
+    }
+
+    func hideAll() {
+        hideTrigger()
         if resultPanel.isVisible {
             resultPanel.orderOut(nil)
             session.cancel()
@@ -96,7 +108,13 @@ final class PopupController {
         } else {
             app?.activate(options: [])
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        waitUntilFrontmost(app) { isFrontmost in
+            guard isFrontmost else {
+                // Không chuyển được về app nguồn: để sẵn trong clipboard thay vì dán nhầm app.
+                content.write(to: .general)
+                NSSound.beep()
+                return
+            }
             let pasteboard = NSPasteboard.general
             let snapshot = PasteboardSnapshot(pasteboard)
             content.write(to: pasteboard)
@@ -108,6 +126,20 @@ final class PopupController {
     }
 
     // MARK: - Private
+
+    private func waitUntilFrontmost(
+        _ app: NSRunningApplication?, attempts: Int = 10, completion: @escaping (Bool) -> Void
+    ) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            if let app, NSWorkspace.shared.frontmostApplication == app {
+                completion(true)
+            } else if let self, app != nil, attempts > 1 {
+                self.waitUntilFrontmost(app, attempts: attempts - 1, completion: completion)
+            } else {
+                completion(false)
+            }
+        }
+    }
 
     private func makeTrigger(showRewrite: Bool) -> TriggerButton {
         TriggerButton(
@@ -125,6 +157,7 @@ final class PopupController {
         let generation = openGeneration
         SelectionReader.readFormatted(known: pendingSelection) { [weak self] selection in
             guard let self, generation == self.openGeneration, let selection else { return }
+            self.sourceApp = self.pendingApp
             self.showResult(content: selection.content, mode: mode, at: self.pendingPoint)
         }
     }

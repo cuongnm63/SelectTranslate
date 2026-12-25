@@ -3,10 +3,10 @@ import SwiftUI
 
 /// Panel nổi không cướp focus của app đang dùng (.nonactivatingPanel).
 final class FloatingPanel: NSPanel {
-    init(size: NSSize) {
+    init(size: NSSize, resizable: Bool = false) {
         super.init(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.nonactivatingPanel, .borderless],
+            styleMask: resizable ? [.nonactivatingPanel, .borderless, .resizable] : [.nonactivatingPanel, .borderless],
             backing: .buffered,
             defer: false
         )

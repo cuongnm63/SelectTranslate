@@ -19,10 +19,12 @@ app:              ## Build + đóng gói .app
 
 run: app          ## Build rồi mở app
 	-pkill -x $(APP_NAME)
+	@while pgrep -x $(APP_NAME) >/dev/null; do sleep 0.2; done
 	open $(APP)
 
 install: app      ## Copy vào /Applications
 	-pkill -x $(APP_NAME)
+	@while pgrep -x $(APP_NAME) >/dev/null; do sleep 0.2; done
 	rm -rf /Applications/$(APP_NAME).app
 	cp -R $(APP) /Applications/
 	open /Applications/$(APP_NAME).app

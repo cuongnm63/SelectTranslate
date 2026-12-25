@@ -60,7 +60,10 @@ struct ResultView: View {
             }
         }
         .padding(14)
-        .frame(width: PopupController.resultSize.width, height: PopupController.resultSize.height)
+        .frame(
+            minWidth: PopupController.resultMinSize.width, maxWidth: .infinity,
+            minHeight: PopupController.resultMinSize.height, maxHeight: .infinity
+        )
         .background(.regularMaterial, in: shape)
         .overlay(shape.strokeBorder(Color.primary.opacity(0.12)))
         .clipShape(shape)

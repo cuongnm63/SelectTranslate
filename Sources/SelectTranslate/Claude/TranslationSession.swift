@@ -52,8 +52,10 @@ final class TranslationSession: ObservableObject {
                 errorMessage = ClaudeError.missingAPIKey.errorDescription
                 return
             }
+            let model = ModelCatalog.shared.apiModelID(for: settings.model)
+            ModelCatalog.shared.refreshIfNeeded(apiKey: apiKey)
             stream = ClaudeClient.stream(
-                ClaudeClient.Request(apiKey: apiKey, model: settings.model, system: system, user: user)
+                ClaudeClient.Request(apiKey: apiKey, model: model, system: system, user: user)
             )
         case .claudeCode:
             guard let executable = ClaudeCodeClient.locate(customPath: settings.claudeCodePath) else {
